@@ -25,23 +25,28 @@ seed    Sign in to the Environment's realm as drive-desktop (authorization
 verify  Prove a real file round-trip through the RUNNING client:
         local file -> appears on the server, server-side PUT -> appears
         locally. Uses its own password-grant token on the `drive` client
-        (the one the realm allows it on, same as meta's drive_contract.py) -
+        (the one the realm keeps direct grants on for these harnesses, same
+        as meta's drive_contract.py) -
         NOT the client's drive-desktop tokens, which Keycloak rotates on the
         client's first refresh. Sweeps stale smoke-sync-* litter first and
         deletes everything it created (staging hygiene).
 
-Credentials come from AITY_CONTRACT_USER / AITY_CONTRACT_PASSWORD.
+Credentials come from AITY_CONTRACT_USER / AITY_CONTRACT_PASSWORD, plus
+AITY_CONTRACT_TOTP_SECRET (the account's base32 Authenticator App seed) once
+the realm requires a second factor.
 seed needs python3-pyqt6 + python3-secretstorage and a running Secret
 Service; verify is stdlib-only.
 """
 import argparse
 import base64
 import hashlib
+import hmac
 import html
 import http.cookiejar
 import json
 import os
 import re
+import struct
 import sys
 import time
 import urllib.error
@@ -56,12 +61,30 @@ UP_SYNC_TIMEOUT = 180     # local change -> server (inotify, usually seconds)
 DOWN_SYNC_TIMEOUT = 240   # server change -> local (remote poll interval is 60s)
 
 
+_last_totp_step = -1
+
+
+def totp_code(secret):
+    """RFC 6238 (HMAC-SHA1, 6 digits, 30 s) from a base32 seed, as meta's
+    contract/totp.py. Keycloak accepts a code once per user, so a step this
+    process already used is waited out."""
+    global _last_totp_step
+    if int(time.time() // 30) <= _last_totp_step:
+        time.sleep(30 - time.time() % 30 + 1)
+    _last_totp_step = int(time.time() // 30)
+    seed = secret.replace(" ", "").upper().rstrip("=")
+    key = base64.b32decode(seed + "=" * (-len(seed) % 8))
+    digest = hmac.new(key, struct.pack(">Q", _last_totp_step), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(newurl, code, msg, headers, fp)
 
 
-def login_authcode(issuer, client_id, redirect_uri, username, password):
+def login_authcode(issuer, client_id, redirect_uri, username, password, totp_secret):
     """The browser flow drive_client_auth.py proves; returns the token reply."""
     verifier = base64.urlsafe_b64encode(os.urandom(40)).rstrip(b"=").decode()
     challenge = base64.urlsafe_b64encode(
@@ -101,7 +124,13 @@ def login_authcode(issuer, client_id, redirect_uri, username, password):
     # posting both at once silently redisplays page 1 (meta/contract/README.md)
     page2, location = post(action_of(page), {"username": username})
     if location is None:
-        _, location = post(action_of(page2), {"password": password, "credentialId": ""})
+        page3, location = post(action_of(page2), {"password": password, "credentialId": ""})
+        # a rejected one-time code redisplays its page; another job sharing
+        # the account may have spent this step's code, so retry with the next
+        for _ in range(3 if totp_secret else 0):
+            if location is not None or '"otpLogin"' not in page3:
+                break
+            page3, location = post(action_of(page3), {"otp": totp_code(totp_secret)})
     if not location or not location.startswith(redirect_uri):
         raise SystemExit(f"smoke-sync: login did not redirect to {redirect_uri}: {location!r}")
     code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["code"][0]
@@ -134,9 +163,9 @@ def cbor_text(s: str) -> bytes:
     return b"\x7a" + n.to_bytes(4, "big") + b
 
 
-def seed(args, username, password):
+def seed(args, username, password, totp_secret):
     tokens = login_authcode(args.issuer, "drive-desktop", "http://127.0.0.1:51234",
-                            username, password)
+                            username, password, totp_secret)
     access, refresh = tokens["access_token"], tokens["refresh_token"]
     print("smoke-sync seed: signed in as drive-desktop")
 
@@ -218,21 +247,30 @@ class Probe:
     """WebDAV probe with its own password-grant token on the `drive` client
     (re-granted on 401, so a long poll never dies on token expiry)."""
 
-    def __init__(self, issuer, username, password):
+    def __init__(self, issuer, username, password, totp_secret):
         self._issuer = issuer
         self._username = username
         self._password = password
+        self._totp_secret = totp_secret
         self._token = self._grant()
 
     def _grant(self):
-        return json.loads(urllib.request.urlopen(urllib.request.Request(
-            f"{self._issuer}/protocol/openid-connect/token",
-            data=urllib.parse.urlencode({
-                "grant_type": "password", "client_id": "drive",
-                "scope": "openid profile email",
-                "username": self._username, "password": self._password}).encode(),
-            headers={"Content-Type": "application/x-www-form-urlencoded"}),
-            timeout=TIMEOUT).read())["access_token"]
+        fields = {"grant_type": "password", "client_id": "drive",
+                  "scope": "openid profile email",
+                  "username": self._username, "password": self._password}
+        for attempt in range(1, 4 if self._totp_secret else 2):
+            if self._totp_secret:
+                fields["totp"] = totp_code(self._totp_secret)
+            try:
+                return json.loads(urllib.request.urlopen(urllib.request.Request(
+                    f"{self._issuer}/protocol/openid-connect/token",
+                    data=urllib.parse.urlencode(fields).encode(),
+                    headers={"Content-Type": "application/x-www-form-urlencoded"}),
+                    timeout=TIMEOUT).read())["access_token"]
+            except urllib.error.HTTPError as err:
+                # the seed phase or another job may have spent this step's code
+                if err.code not in (400, 401) or not self._totp_secret or attempt == 3:
+                    raise
 
     def request(self, method, url, data=None, headers=None):
         for attempt in (1, 2):
@@ -257,12 +295,12 @@ class Probe:
         return [urllib.parse.unquote(n.rstrip("/").rsplit("/", 1)[-1]) for n in names]
 
 
-def verify(args, username, password):
+def verify(args, username, password, totp_secret):
     with open(args.state) as f:
         state = json.load(f)
     dav = state["dav_url"].rstrip("/")
     local = state["local_path"]
-    probe = Probe(args.issuer, username, password)
+    probe = Probe(args.issuer, username, password, totp_secret)
 
     # 0. sweep litter a previously failed run may have left (staging hygiene)
     stale = [n for n in probe.list_names(dav) if n.startswith("smoke-sync-")]
@@ -348,6 +386,7 @@ def main():
 
     username = os.environ.get("AITY_CONTRACT_USER", "").strip()
     password = os.environ.get("AITY_CONTRACT_PASSWORD", "").strip()
+    totp_secret = os.environ.get("AITY_CONTRACT_TOTP_SECRET", "").strip()
     if not username or not password:
         print("AITY_CONTRACT_USER / AITY_CONTRACT_PASSWORD are not set", file=sys.stderr)
         return 2
@@ -356,8 +395,8 @@ def main():
         for required in ("cfg", "service", "sync_root"):
             if not getattr(args, required):
                 p.error(f"--{required.replace('_', '-')} is required for seed")
-        return seed(args, username, password)
-    return verify(args, username, password)
+        return seed(args, username, password, totp_secret)
+    return verify(args, username, password, totp_secret)
 
 
 if __name__ == "__main__":
