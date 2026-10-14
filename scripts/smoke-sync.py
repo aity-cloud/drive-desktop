@@ -72,7 +72,7 @@ def totp_code(secret):
     if int(time.time() // 30) <= _last_totp_step:
         time.sleep(30 - time.time() % 30 + 1)
     _last_totp_step = int(time.time() // 30)
-    seed = secret.replace(" ", "").upper().rstrip("=")
+    seed = "".join(secret.split()).upper().rstrip("=")
     key = base64.b32decode(seed + "=" * (-len(seed) % 8))
     digest = hmac.new(key, struct.pack(">Q", _last_totp_step), hashlib.sha1).digest()
     offset = digest[-1] & 0x0F
