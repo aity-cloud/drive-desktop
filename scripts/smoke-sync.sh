@@ -13,7 +13,8 @@
 #
 # Needs: dbus (dbus-run-session), gnome-keyring, python3-pyqt6,
 # python3-secretstorage, plus the same Qt runtime set as smoke-appimage.sh.
-# Credentials: AITY_CONTRACT_USER / AITY_CONTRACT_PASSWORD in the env.
+# Credentials: AITY_CONTRACT_USER / AITY_CONTRACT_PASSWORD in the env, and
+# AITY_CONTRACT_TOTP_SECRET once the realm requires a second factor.
 set -euo pipefail
 
 if [ "${1:-}" != "--inner" ]; then

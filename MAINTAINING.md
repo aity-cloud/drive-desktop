@@ -11,7 +11,11 @@ AppImage against `https://drive.aity.works`, headless, on every pipeline.
 `smoke:sync:production` is its manual twin against production (it signs in
 as a real user and writes files there, so a human decides - and it stays
 invisible until `AITY_CONTRACT_USER_PROD` / `AITY_CONTRACT_PASSWORD_PROD`
-exist; no production contract user has been created yet).
+exist; no production contract user has been created yet). Once the realm
+requires a second factor both also need the account's base32 Authenticator
+App seed, `AITY_CONTRACT_TOTP_SECRET` (`_PROD` for production): the seed
+phase answers the one-time code page and verify's password grant sends
+`totp`, each with a fresh 30 s code.
 
 How: `scripts/smoke-sync.sh` extracts the AppImage (no FUSE in CI), starts a
 private dbus session with gnome-keyring as the Secret Service, and
