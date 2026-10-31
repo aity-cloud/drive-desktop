@@ -60,6 +60,7 @@ materialize:check:
     - grep -q 'APPLICATION_NAME       "Aity Drive"' build/materialized/production/branding/OEM.cmake
     - grep -q 'WITHOUT_AUTO_UPDATER' build/materialized/staging/branding/OEM.cmake
     - test -f build/materialized/production/branding/aitydrivetheme.h
+    - grep -q 'kde.git||.*owncloud.git||' build/materialized/production/.craft.shelf
     - echo "overlay applies cleanly against $UPSTREAM_TAG for both Environments"
 
 # ---------------------------------------------------------------------------
