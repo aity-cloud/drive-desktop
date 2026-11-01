@@ -70,7 +70,8 @@ dependency pins, upstream's public binary cache at
 `download.owncloud.com/desktop/craft/cache/`) and the
 `owncloud/owncloud-client` blueprint from
 `github.com/owncloud/craft-blueprints-owncloud` (wired via the repo's
-`.craft.shelf`). Our CI reproduces upstream's
+`.craft.shelf`, whose blueprint repositories `scripts/materialize.sh` pins
+to the revisions the shelf records). Our CI reproduces upstream's
 `.github/workflows/main.yml` matrix legs:
 
 - Linux AppImage: container `owncloudci/appimage-build:sles15-amd64`,

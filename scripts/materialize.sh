@@ -11,7 +11,8 @@
 #    `branding/` dir at the source root is picked up as OEM_THEME_DIR and its
 #    OEM.cmake replaces OWNCLOUD.cmake (see UPSTREAM.md for why this
 #    mechanism and not WITH_EXTERNAL_BRANDING),
-# 4. apply patches/*.patch, if any (zero is the target - PATCHES.md).
+# 4. apply patches/*.patch, if any (zero is the target - PATCHES.md),
+# 5. pin the shelf's blueprint repositories to the revisions it records.
 #
 # Same script for CI and for a developer working locally; needs git + bash
 # only (on the Windows runner it runs under Git for Windows' bash).
@@ -92,5 +93,8 @@ if [ ${#patches[@]} -gt 0 ]; then
 else
     echo "materialize: no patches (good)"
 fi
+
+# --- 5. blueprint repositories at the shelf's own revisions ----------------
+"$PY" "$REPO_ROOT/scripts/pin-craft-blueprints.py" "$OUT_DIR/.craft.shelf"
 
 echo "materialize: $ENV tree ready at build/materialized/$ENV (Pin $UPSTREAM_TAG)"

@@ -191,11 +191,17 @@ Two traps, both proven by installing the built `.deb` in a container:
   installer's own icon only (the app's icon is correct). Check what the
   first Windows build produces; the fix, if needed, is an upstream
   blueprint PR (env-var lookup like appname), not a patch here.
-- **Blueprints float on `master`.** `.craft.shelf` pins package versions
-  but records blueprint repos at `|master|`, so
-  craft-blueprints-owncloud/kde changes can break a rebuild of the SAME
-  Pin. If a previously-green pipeline breaks without a repo change, diff
-  those two repos first.
+- **Blueprints float on `master` at the Pin.** `.craft.shelf` records its
+  blueprint repositories at `|master|`, and `--unshelve` parses that tree
+  before it reaches the `revision` of `craft/craft-blueprints-kde` and
+  `-owncloud` further down the same file. KDE's `dev-utils/info.ini`
+  (`platforms = Native`, ef845127) then killed every rebuild of v7.1.1 with
+  `KeyError: 'native'`, because ownCloud's Craft fork has no such platform
+  (pipeline #3012776228). `scripts/pin-craft-blueprints.py` rewrites both to
+  the shelf's revisions in the materialised tree, and it stops loudly if a
+  Bump changes the shape. If a previously-green pipeline breaks without a
+  repo change, diff the CraftMaster, ownCloud Craft fork and build image
+  next: those three still float.
 - **`APPLICATION_EXECUTABLE`/`APPLICATION_SHORTNAME` env vars at package
   time.** The blueprint filters executables by them; forgetting the
   staging values ships an AppImage without the binary. The CI exports
