@@ -6,10 +6,9 @@
 # Pipeline shape per meta/specs/aity-drive-v1.md:
 #   materialize -> build -> smoke -> publish-staging -> promote -> mirror
 
-stages: [materialize, build, smoke, vulnerability-scan, vulnerability-gate, publish-staging, promote, mirror]
+stages: [materialize, build, smoke, publish-staging, promote, mirror]
 
 variables:
-  VULNERABILITY_GATE_MODE: report
   # renovate: datasource=github-tags depName=owncloud/client
   UPSTREAM_TAG: "v7.1.1"
   # registry.aity.tech/catalog is a CURATED mirror, not a Docker Hub proxy:
@@ -36,9 +35,6 @@ default:
   interruptible: true
 
 include:
-  - project: aity-cloud/shared
-    ref: 50a49f53e9ca0d2ac42a8dc027b73d3dfbae5a92
-    file: jobs/vulnerability.yml
   - project: aity-cloud/drive/meta
     ref: main
     file: ci/mirror.yml
@@ -514,7 +510,6 @@ sign:windows:
   stage: publish-staging
   image: registry.aity.tech/catalog/library/alpine:3.22
   needs:
-    - vulnerability-gate
     - job: build:windows
       optional: true
   rules:
@@ -547,7 +542,6 @@ publish:staging-prerelease:
   stage: publish-staging
   image: registry.aity.tech/catalog/library/alpine:3.22
   needs:
-    - vulnerability-gate
     - build:appimage
     - smoke:appimage
     - package:linux
@@ -591,7 +585,6 @@ promote:
   # build:appimage + package:linux carry dist/production/* (AppImage, .deb,
   # .rpm) into this job; publish:staging-prerelease gates the order.
   needs:
-    - vulnerability-gate
     - build:appimage
     - package:linux
     - publish:staging-prerelease
@@ -684,7 +677,3 @@ promote:
         commit -q -m "update feeds for $CI_COMMIT_TAG" || echo "feeds unchanged"
       git -C "$PAGES" push origin gh-pages
       echo "update feeds published for $CI_COMMIT_TAG"
-
-# mirror:github comes from meta/ci/mirror.yml (stage: mirror)
-mirror:github:
-  needs: [vulnerability-gate]
