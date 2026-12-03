@@ -1,0 +1,22 @@
+diff --git a/src/gui/selectivesyncwidget.cpp b/src/gui/selectivesyncwidget.cpp
+index df0ce7f..e716321 100644
+--- a/src/gui/selectivesyncwidget.cpp
++++ b/src/gui/selectivesyncwidget.cpp
+@@ -24,3 +24,5 @@
+ #include <QLabel>
++#include <QOperatingSystemVersion>
+ #include <QScopedValueRollback>
++#include <QStyleFactory>
+ #include <QTreeWidget>
+@@ -68,2 +70,11 @@ SelectiveSyncWidget::SelectiveSyncWidget(Account *account, QWidget *parent)
+ {
++#ifdef Q_OS_MACOS
++    if (QOperatingSystemVersion::current().majorVersion() >= 27 && _folderTree->style()->name() == QLatin1String("macos")) {
++        if (auto *style = QStyleFactory::create(QStringLiteral("Fusion"))) {
++            style->setParent(_folderTree);
++            _folderTree->setStyle(style);
++        }
++    }
++#endif
++
+     _loading = new QLabel(tr("Loading …"), _folderTree);
