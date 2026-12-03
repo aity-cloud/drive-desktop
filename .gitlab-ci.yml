@@ -312,6 +312,8 @@ build:macos:
   # (2026-09-11, first release tag: production tripped over staging's tree).
   resource_group: macos-craft
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: never
     - when: manual
       allow_failure: true
   variables:
