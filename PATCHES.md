@@ -69,8 +69,10 @@ no widget-style hook, so this is not shippable without the patch.
 
 - **`src/gui/selectivesyncwidget.cpp`** - use Qt's Fusion style on the
   folder tree only on macOS 27 and newer when the current style is
-  `macos`. Both the existing-folder dialog and the folder wizard share
-  this tree. The check-state model, saved exclusions and sync behavior
-  are unchanged. Remove the patch once the pinned native style draws
-  all three states on macOS 27 without it.
+  `macos`. Give the unchecked box a palette-text outline: on the
+  shipped Qt, the default Fusion outline is not legible against either
+  light or dark backgrounds. Both the existing-folder dialog and the
+  folder wizard share this tree. The check-state model, saved exclusions
+  and sync behavior are unchanged. Remove the patch once the pinned
+  native style draws all three states on macOS 27 without it.
 
