@@ -38,6 +38,9 @@ include:
   - project: aity-cloud/drive/meta
     ref: main
     file: ci/mirror.yml
+  - project: aity-cloud/drive/meta
+    ref: main
+    file: ci/bill-of-materials.yml
 
 # ---------------------------------------------------------------------------
 # materialize: prove the Overlay applies against the Pin before spending
@@ -67,6 +70,21 @@ materialize:check:
     - test -f build/materialized/production/branding/aitydrivetheme.h
     - grep -q 'kde.git||.*owncloud.git||' build/materialized/production/.craft.shelf
     - echo "overlay applies cleanly against $UPSTREAM_TAG for both Environments"
+
+# Trivy sees only what has a package manifest in the tree; the libraries
+# Craft builds (Qt, OpenSSL, KDE Frameworks) are not in it.
+bill-of-materials:
+  extends: .bill-of-materials
+  stage: build
+  needs: [materialize:check]
+  variables:
+    BOM_TREE: build/materialized/production
+  retry:
+    max: 2
+    when: [runner_system_failure, api_failure, unknown_failure]
+  before_script:
+    - apk add --no-cache bash git python3 >/dev/null
+    - bash scripts/materialize.sh production
 
 # ---------------------------------------------------------------------------
 # build: branded AppImages for BOTH Environment builds in one job - the
