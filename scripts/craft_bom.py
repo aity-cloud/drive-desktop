@@ -121,7 +121,8 @@ def merge(bom: dict[str, Any], packages: list[tuple[str, str, str, list[str]]], 
     root.setdefault("bom-ref", f"aity:{name}")
     root.update(name=name, version=version)
     components = bom.setdefault("components", [])
-    seen = {c.get("purl") for c in components} | {(c.get("name"), c.get("version")) for c in components}
+    existing = {c.get("purl"): c for c in components} | {(c.get("name"), c.get("version")): c for c in components}
+    seen = set(existing)
     added = [{
         "bom-ref": f"pkg:github/owncloud/client@{upstream_tag}",
         "type": "application",
@@ -134,6 +135,12 @@ def merge(bom: dict[str, Any], packages: list[tuple[str, str, str, list[str]]], 
         if path == CLIENT or path.startswith(TOOLING) or not ships(files, shipped):
             continue
         c = component(path, craft_version, revision)
+        known = existing.get(c["purl"]) or existing.get((c["name"], c["version"]))
+        if known is not None:
+            if "cpe" in c:
+                known.setdefault("cpe", c["cpe"])
+            known.setdefault("properties", []).extend(c["properties"])
+            continue
         if c["purl"] in seen or (c["name"], c["version"]) in seen:
             continue
         seen |= {c["purl"], (c["name"], c["version"])}
@@ -175,6 +182,10 @@ def main() -> None:
         json.dump(bom, f, indent=2)
         f.write("\n")
     print(f"craft_bom: {len(packages)} Craft packages, components {before} -> {len(bom['components'])}")
+    if shipped is not None:
+        owned = {PurePosixPath(f).name for _, _, _, files in packages for f in files}
+        for lib in sorted(n for n in shipped - owned if SHARED_LIB.search(n)):
+            print(f"craft_bom: shipped library owned by no Craft package: {lib}")
 
 
 if __name__ == "__main__":

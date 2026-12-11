@@ -53,6 +53,8 @@ class CraftBOM(unittest.TestCase):
         self.assertIn({"name": "aity:craft:package", "value": "owncloud/libcrashreporter-qt"},
                       c["libcrashreporter-qt"]["properties"])
         self.assertEqual(c["client"]["purl"], "pkg:github/owncloud/client@v7.1.1")
+        self.assertEqual(c["sqlite"]["cpe"], f"cpe:2.3:a:sqlite:sqlite:{c['sqlite']['version']}:*:*:*:*:*:*:*")
+        self.assertIn({"name": "aity:craft:package", "value": "libs/sqlite"}, c["sqlite"]["properties"])
 
     def test_no_duplicates_and_a_connected_graph(self) -> None:
         bom = self.run_merge(shipped=True)
