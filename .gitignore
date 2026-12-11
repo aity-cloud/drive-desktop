@@ -5,3 +5,4 @@ build/
 # the Public Mirror's Pages by the promote job, never committed)
 public/
 dist/
+__pycache__/

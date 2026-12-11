@@ -69,16 +69,24 @@ materialize:check:
     - grep -q 'WITHOUT_AUTO_UPDATER' build/materialized/staging/branding/OEM.cmake
     - test -f build/materialized/production/branding/aitydrivetheme.h
     - grep -q 'kde.git||.*owncloud.git||' build/materialized/production/.craft.shelf
+    - python3 -m unittest discover -s scripts -p 'test_*.py'
     - echo "overlay applies cleanly against $UPSTREAM_TAG for both Environments"
 
 # Trivy sees only what has a package manifest in the tree; the libraries
-# Craft builds (Qt, OpenSSL, KDE Frameworks) are not in it.
+# Craft builds (Qt, OpenSSL, KDE Frameworks) come from Craft's install
+# database, kept by build:appimage (scripts/craft_bom.py).
 bill-of-materials:
   extends: .bill-of-materials
   stage: build
-  needs: [materialize:check]
+  needs: [materialize:check, build:appimage]
   variables:
     BOM_TREE: build/materialized/production
+    BOM_MERGE:
+      value: >-
+        python3 scripts/craft_bom.py --db craft-bom/install.db --shipped craft-bom/appimage-files.txt
+        --name "drive-$CI_PROJECT_NAME" --version "${CI_COMMIT_TAG:-$CI_COMMIT_SHA}"
+        --upstream-tag "$UPSTREAM_TAG" bom.cdx.json
+      expand: false
   retry:
     max: 2
     when: [runner_system_failure, api_failure, unknown_failure]
@@ -141,12 +149,16 @@ build:appimage:
     - scripts/collect-binaries.sh production
   after_script:
     - mkdir -p ci-logs && cp -r "$HOME"/craft/*/logs ci-logs/ 2>/dev/null || true
+    - mkdir -p craft-bom build/appdir
+    - cp "$HOME/craft/CraftMaster/$CRAFT_TARGET/etc/blueprints/install.db" craft-bom/ || true
+    - (cd build/appdir && "$CI_PROJECT_DIR"/dist/production/*.AppImage --appimage-extract >/dev/null && find squashfs-root -type f -o -type l | sed 's|^squashfs-root/||' > "$CI_PROJECT_DIR/craft-bom/appimage-files.txt") || true
   artifacts:
     when: always
     expire_in: 1 week
     paths:
       - dist/
       - ci-logs/
+      - craft-bom/
 
 # .deb + .rpm from the built AppImages: a self-contained /opt install plus the
 # desktop-menu integration (launcher, .desktop, icons) the AppImage does not
