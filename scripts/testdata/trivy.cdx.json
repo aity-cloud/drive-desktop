@@ -1,0 +1,87 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "metadata": {
+    "timestamp": "2026-12-10T12:14:56+00:00",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "manufacturer": {
+            "name": "Aqua Security Software Ltd."
+          },
+          "group": "aquasecurity",
+          "name": "trivy",
+          "version": "0.76.2"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "01b8bbda-d1c1-4904-81a1-dc97ef319755",
+      "type": "application",
+      "name": ".",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:SchemaVersion",
+          "value": "2"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "ff9a8c18-0ee1-45f0-b9fd-cdabbf982c72",
+      "type": "application",
+      "name": "test/gui/requirements.txt"
+    },
+    {
+      "bom-ref": "pkg:pypi/pytest-playwright@0.7.0",
+      "type": "library",
+      "name": "pytest-playwright",
+      "version": "0.7.0",
+      "purl": "pkg:pypi/pytest-playwright@0.7.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pywin32@305",
+      "type": "library",
+      "name": "pywin32",
+      "version": "305",
+      "purl": "pkg:pypi/pywin32@305"
+    },
+    {
+      "bom-ref": "pkg:generic/sqlite@3.50.4",
+      "type": "library",
+      "name": "sqlite",
+      "version": "3.50.4",
+      "purl": "pkg:generic/sqlite@3.50.4"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "01b8bbda-d1c1-4904-81a1-dc97ef319755",
+      "dependsOn": [
+        "ff9a8c18-0ee1-45f0-b9fd-cdabbf982c72",
+        "pkg:generic/sqlite@3.50.4"
+      ]
+    },
+    {
+      "ref": "ff9a8c18-0ee1-45f0-b9fd-cdabbf982c72",
+      "dependsOn": [
+        "pkg:pypi/pytest-playwright@0.7.0",
+        "pkg:pypi/pywin32@305"
+      ]
+    },
+    {
+      "ref": "pkg:pypi/pytest-playwright@0.7.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pywin32@305",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:generic/sqlite@3.50.4",
+      "dependsOn": []
+    }
+  ]
+}
