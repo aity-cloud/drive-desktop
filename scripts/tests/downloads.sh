@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-script="$PWD/scripts/verify-downloads.sh"
+scripts="$PWD/scripts"
+script="$scripts/verify-downloads.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -25,3 +26,24 @@ grep -qx previous public/update/desktop.json
 curl() { local url=${!#}; cat dist/*/"${url##*/}"; }
 bash "$script" v7.1.1-aity-7 7.1.1.103
 grep -q '"version":"7.1.1.103"' public/update/desktop.json
+
+ln -s "$scripts" scripts
+export VERSION_FULL=7.1.1.103 GITHUB_RELEASES_TOKEN=fixture
+curl() {
+    local url=${!#}
+    case "$*" in
+        *' -X PATCH '*) echo patch >> mutations; return 22 ;;
+        *' -X DELETE '*|*' --data-binary '*) echo write >> mutations ;;
+        *'/releases/tags/'*) printf '{"id":1,"prerelease":%s}\n' "${PRERELEASE:-false}" ;;
+        *'/assets?per_page='*) echo '[]' ;;
+        *'/releases/download/'*) cat dist/*/"${url##*/}" ;;
+        *) return 1 ;;
+    esac
+}
+release() { bash scripts/github-release.sh "$1" v7.1.1-aity-7 "$dir/$name"; }
+release promote
+if release prerelease; then exit 1; fi
+test ! -e mutations
+export PRERELEASE=true
+if release promote; then exit 1; fi
+grep -qx patch mutations
