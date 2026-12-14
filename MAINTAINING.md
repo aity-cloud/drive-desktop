@@ -137,6 +137,30 @@ default radio cannot be clicked to for a screenshot - read the built default
 in `build/materialized/<env>/src/gui/newaccountwizard/advancedsettingspagecontroller.cpp`
 instead.
 
+## macOS selective-sync checkbox regression
+
+On macOS 27 in an active desktop session, use the Qt SDK headers matching
+`QtVersion` in the Pin's `.craft.ini` and a read-only mount of the affected
+staging DMG. The test links the shipped frameworks without launching or
+modifying Drive. Use a matching Xcode compiler and SDK; set `DEVELOPER_DIR`
+if the default would mix an older compiler with newer Command Line Tools.
+
+```bash
+scripts/materialize.sh staging
+scripts/smoke-selective-sync-macos.sh \
+  "$MOUNT/Aity Drive Staging.app" "$QT_SDK/lib" "$NEW_EVIDENCE_DIR"
+```
+
+The check compiles the patched constructor block without duplicating its
+style logic. It checks all three states for contrast in app-local light
+and dark mode, checks a mouse deselection, and exercises the older OS guard
+on a simulated macOS 26 version and the custom-style guard on the device.
+The log and four PNGs stay in the evidence directory. No Screen Capture
+grant, login or sync profile is needed. If a Qt Bump starts drawing all
+three native states, review removing the workaround rather than updating
+the test to expect blank indicators. The component check does not replace
+verification of Apply, reopen and staging sync on the candidate DMG.
+
 ## Linux .deb/.rpm (added 2026-09-02)
 
 `package:linux` turns each built AppImage into a `.deb` and a `.rpm`
