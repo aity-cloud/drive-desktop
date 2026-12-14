@@ -77,8 +77,7 @@ RELEASE_ID=$(echo "$RELEASE" | jq -r '.id // empty')
 if [ -z "$RELEASE_ID" ]; then
     RELEASE=$(api -X POST "$API/releases" -d "$(jq -n \
         --arg tag "$TAG" --arg name "$NAME" --arg body "$BODY" \
-        --argjson pre "$([ "$MODE" = prerelease ] && echo true || echo false)" \
-        '{tag_name: $tag, name: $name, body: $body, prerelease: $pre}')")
+        '{tag_name: $tag, name: $name, body: $body, prerelease: true}')")
     RELEASE_ID=$(echo "$RELEASE" | jq -r '.id // empty')
     if [ -z "$RELEASE_ID" ]; then
         echo "github-release: creating the release failed: $RELEASE" >&2
@@ -91,11 +90,14 @@ if [ -z "$RELEASE_ID" ]; then
         exit 1
     fi
     echo "github-release: created release $RELEASE_ID for $TAG ($MODE)"
-elif [ "$MODE" = promote ]; then
-    api -X PATCH "$API/releases/$RELEASE_ID" -d "$(jq -n \
-        --arg name "$NAME" --arg body "$BODY" \
-        '{name: $name, body: $body, prerelease: false}')" >/dev/null
-    echo "github-release: release $RELEASE_ID promoted (pre-release flag cleared)"
+elif [ "$(echo "$RELEASE" | jq -r '.prerelease')" != true ]; then
+    if [ "$MODE" = promote ]; then
+        # A retry after a failed feed push must not delete live installers.
+        bash scripts/verify-downloads.sh "$TAG" "${VERSION_FULL:?}"
+        exit 0
+    fi
+    echo "github-release: refusing to replace published assets for $TAG" >&2
+    exit 1
 else
     echo "github-release: reusing existing release $RELEASE_ID for $TAG"
 fi
@@ -119,4 +121,11 @@ for f in "$@"; do
     echo "github-release: uploaded $name"
 done
 
+if [ "$MODE" = promote ]; then
+    bash scripts/verify-downloads.sh "$TAG" "${VERSION_FULL:?}"
+    api -f -X PATCH "$API/releases/$RELEASE_ID" -d "$(jq -n \
+        --arg name "$NAME" --arg body "$BODY" \
+        '{name: $name, body: $body, prerelease: false}')" \
+        | jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease == false and .draft == false' >/dev/null
+fi
 echo "github-release: $MODE of $TAG complete ($(($#)) asset(s))"

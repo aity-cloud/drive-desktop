@@ -70,6 +70,7 @@ materialize:check:
     - test -f build/materialized/production/branding/aitydrivetheme.h
     - grep -q 'kde.git||.*owncloud.git||' build/materialized/production/.craft.shelf
     - python3 -m unittest discover -s scripts -p 'test_*.py'
+    - bash scripts/tests/downloads.sh
     - echo "overlay applies cleanly against $UPSTREAM_TAG for both Environments"
 
 # Trivy sees only what has a package manifest in the tree; the libraries
@@ -439,6 +440,17 @@ build:macos:
     # Skipped with a loud message otherwise, so an unsigned build is still a
     # usable artifact and never a silent one.
     - bash scripts/sign-macos.sh "dist/macos-$MAC_ENV"
+    - |
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        cd "dist/macos-$MAC_ENV"
+        set -- *.dmg
+        test "$#" -eq 1
+        codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "Z3C9R3AHZ8"' "$1"
+        xcrun stapler validate "$1"
+        spctl -a -t open --context context:primary-signature "$1"
+        shasum -a 256 "$1" > "$1.sha256"
+        cp "$1.sha256" verified-macos.txt
+      fi
   artifacts:
     when: always
     expire_in: 1 week
@@ -605,6 +617,7 @@ publish:staging-prerelease:
 # is enabled by Raul in the mirror's repo settings, never from here.
 promote:
   stage: promote
+  resource_group: desktop-promote
   image: docker.io/library/ubuntu:26.04
   # build:appimage + package:linux carry dist/production/* (AppImage, .deb,
   # .rpm) into this job; publish:staging-prerelease gates the order.
@@ -612,6 +625,9 @@ promote:
     - build:appimage
     - package:linux
     - publish:staging-prerelease
+    - smoke:sync
+    - job: "build:macos: [staging]"
+      optional: true
     - job: "build:macos: [production]"
       optional: true
     - job: "build:windows: [production]"
@@ -619,7 +635,7 @@ promote:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: never
-    - if: $CI_COMMIT_TAG && $GITHUB_RELEASES_TOKEN
+    - if: $CI_COMMIT_TAG && $GITHUB_RELEASES_TOKEN && $AITY_CONTRACT_USER
       when: manual
       allow_failure: false
   script:
@@ -634,7 +650,10 @@ promote:
     - |
       set -eu
       REPO=aity-cloud/drive-desktop
-      VERSION_FULL="${UPSTREAM_TAG#v}.$CI_PIPELINE_IID"
+      export VERSION_FULL="${UPSTREAM_TAG#v}.$CI_PIPELINE_IID"
+      for env in production staging; do
+        (cd "dist/macos-$env" && sha256sum -c verified-macos.txt)
+      done
       APPIMAGE=$(basename dist/production/*.AppImage)
       SRC_TAR="aity-drive-$VERSION_FULL-source.tar.gz"
       tar -C build/materialized -czf "dist/production/$SRC_TAR" --exclude-vcs \
@@ -697,7 +716,9 @@ promote:
       cp -r public/update/. "$PAGES/update/"
       touch "$PAGES/.nojekyll"
       git -C "$PAGES" add -A
-      git -C "$PAGES" -c user.name="aity-drive-ci" -c user.email="raul@aity.ro" \
-        commit -q -m "update feeds for $CI_COMMIT_TAG" || echo "feeds unchanged"
+      if ! git -C "$PAGES" diff --cached --quiet; then
+        git -C "$PAGES" -c user.name="aity-drive-ci" -c user.email="raul@aity.ro" \
+          commit -q -m "update feeds for $CI_COMMIT_TAG"
+      fi
       git -C "$PAGES" push origin gh-pages
       echo "update feeds published for $CI_COMMIT_TAG"
