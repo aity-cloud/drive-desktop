@@ -49,11 +49,14 @@ ENVEOF
 echo "blueprint-branding: $ENV branding from $OEM"
 sed 's/^/      /' "$ENV_FILE"
 
-mapfile -t FILES < <(find "$ROOT" -type f -path '*owncloud/owncloud-client/owncloud-client.py' 2>/dev/null)
-[ ${#FILES[@]} -gt 0 ] || { echo "blueprint-branding: found no owncloud-client.py under $ROOT" >&2; exit 1; }
+set --
+while IFS= read -r file; do
+    set -- "$@" "$file"
+done < <(find "$ROOT" -type f -path '*owncloud/owncloud-client/owncloud-client.py' 2>/dev/null)
+[ "$#" -gt 0 ] || { echo "blueprint-branding: found no owncloud-client.py under $ROOT" >&2; exit 1; }
 
-echo "blueprint-branding: ${#FILES[@]} blueprint file(s) under $ROOT"
-for f in "${FILES[@]}"; do
+echo "blueprint-branding: $# blueprint file(s) under $ROOT"
+for f in "$@"; do
     echo "  $f"
     grep -nE 'displayName|self\.description|self\.webpage|defines\["company"\]' "$f" | sed 's/^/      /'
 done
@@ -64,7 +67,7 @@ PYTHON=$(command -v python3 || command -v python || true)
 [ -n "$PYTHON" ] || { echo "blueprint-branding: no python3 or python on PATH" >&2; exit 1; }
 echo "blueprint-branding: using $PYTHON"
 
-"$PYTHON" - "${FILES[@]}" <<'PY'
+"$PYTHON" - "$@" <<'PY'
 import sys
 
 # (literal in the blueprint, environment variable that should win)

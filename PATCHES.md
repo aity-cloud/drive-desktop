@@ -3,7 +3,7 @@
 Hunk-by-hunk inventory of `patches/` (ADR 0001: a patch needs "not
 shippable without it"; every patch is re-validated on every Bump).
 
-**Current count: 2.**
+**Current count: 3.**
 
 ## 0001-preset-server-flow-and-brand-colors.patch
 
@@ -59,4 +59,20 @@ the template.
   with the bare name substituted.
 
 Drop this the moment upstream parameterises the entry itself.
+
+## 0003-restore-macos-folder-selection-indicators.patch
+
+On macOS 27, the shipped Qt 6.8.3 native style leaves checked, unchecked
+and partially checked indicators blank. Users cannot see which folders
+are included or where to click in the selective sync tree. Branding has
+no widget-style hook, so this is not shippable without the patch.
+
+- **`src/gui/selectivesyncwidget.cpp`** - use Qt's Fusion style on the
+  folder tree only on macOS 27 and newer when the current style is
+  `macos`. Give the unchecked box a palette-text outline: on the
+  shipped Qt, the default Fusion outline is not legible against either
+  light or dark backgrounds. Both the existing-folder dialog and the
+  folder wizard share this tree. The check-state model, saved exclusions
+  and sync behavior are unchanged. Remove the patch once the pinned
+  native style draws all three states on macOS 27 without it.
 

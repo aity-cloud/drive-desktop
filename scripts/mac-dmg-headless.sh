@@ -44,12 +44,15 @@ echo "== DMG headless packaging, prefix $PREFIX"
 # CraftMaster wires per-target roots together with symlinks - which is why
 # the first version of this script found nothing at all. Search follows
 # links, from the target root and from the shared CraftMaster root above it.
-mapfile -t FILES < <(
+set --
+while IFS= read -r file; do
+    set -- "$@" "$file"
+done < <(
     find -L "$PREFIX" "$(dirname "$PREFIX")" -maxdepth 8 -name MacDMGPackager.py \
         -not -path '*/downloads/*' -not -path '*/build/*' 2>/dev/null | sort -u
 )
 
-if [ "${#FILES[@]}" -eq 0 ]; then
+if [ "$#" -eq 0 ]; then
     echo "   no MacDMGPackager.py found. Searched (following symlinks):"
     echo "     $PREFIX"
     echo "     $(dirname "$PREFIX")"
@@ -63,9 +66,9 @@ if [ "${#FILES[@]}" -eq 0 ]; then
 fi
 
 echo "   candidates:"
-printf '     %s\n' "${FILES[@]}"
+printf '     %s\n' "$@"
 
-python3 - "${FILES[@]}" <<'PY'
+python3 - "$@" <<'PY'
 import pathlib, re, sys
 
 MARK = "AITY: no Finder in CI"
